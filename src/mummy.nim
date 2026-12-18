@@ -668,6 +668,11 @@ proc respond*(
   elif request.httpVersion == Http10:
     headers["Connection"] = "keep-alive"
 
+  # A 304 has no content. An explicit Content-Length must describe the
+  # equivalent 200 response (RFC 9110 §8.6).
+  if statusCode == 304:
+    body.setLen(0)
+
   # If the body is big enough to justify compressing and not already compressed
   if body.len > 860 and "Content-Encoding" notin headers:
     if request.headers.headerContainsToken("Accept-Encoding", "gzip"):
@@ -694,9 +699,8 @@ proc respond*(
   # responses where there is a Content-Length but no body
   if "Content-Length" notin headers:
     let shouldAddContentLengthHeader =
-      statusCode != 204 and (statusCode < 100 or statusCode >= 200)
-    # Do not add a Content-Length header for a 204 or 1xx response
-    # See RFC 7230 3.3.2
+      statusCode != 204 and statusCode != 304 and (statusCode < 100 or statusCode >= 200)
+    # Do not infer Content-Length for 1xx, 204 or 304 responses.
     if shouldAddContentLengthHeader or body.len > 0:
       headers["Content-Length"] = $body.len
 
@@ -779,7 +783,8 @@ proc respondStream*(
     return
   if request.httpMethod == "HEAD" or statusCode < 200 or statusCode == 204 or
       statusCode == 304:
-    headers.removeHeader("Content-Length")
+    if statusCode != 304:
+      headers.removeHeader("Content-Length")
     headers.removeHeader("Transfer-Encoding")
     request.respond(statusCode, move headers)
     return
