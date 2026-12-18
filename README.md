@@ -119,6 +119,10 @@ server.serve([
 ])
 ```
 
+A `304 Not Modified` response is sent without a body. Mummy omits
+`Content-Length` unless the handler supplies the length of the equivalent
+`200 OK` response.
+
 ## Shared WebSocket broadcasts
 
 Use `newSharedPayload` and `sendShared` when many clients receive identical

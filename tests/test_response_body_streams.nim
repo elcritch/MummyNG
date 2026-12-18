@@ -22,6 +22,17 @@ proc handler(request: Request) {.gcsafe.} =
   of "/head":
     let stream = request.respondStream()
     check not stream.write("not sent")
+  of "/not-modified":
+    request.respond(304)
+  of "/not-modified-with-length":
+    var headers: mummy.HttpHeaders
+    headers["Content-Length"] = "13"
+    request.respond(304, headers, "Hello, World!")
+  of "/not-modified-stream":
+    var headers: mummy.HttpHeaders
+    headers["Content-Length"] = "13"
+    let stream = request.respondStream(304, headers)
+    check not stream.write("not sent")
   of "/http10":
     mode.store(2, moRelaxed)
     discard request.respondStream()
@@ -204,6 +215,21 @@ proc requesterProc() {.thread, gcsafe.} =
     )
     check response.status.startsWith("200")
     client.close()
+
+  block notModified:
+    for (path, length) in [
+      ("/not-modified", ""),
+      ("/not-modified-with-length", "13"),
+      ("/not-modified-stream", "13"),
+    ]:
+      let response = requestRaw(path)
+      check response.startsWith("HTTP/1.1 304")
+      check response.endsWith("\r\n\r\n")
+      check "Transfer-Encoding" notin response
+      if length.len == 0:
+        check "Content-Length" notin response
+      else:
+        check "Content-Length: " & length & "\r\n" in response
 
   block http10:
     let response = requestRaw("/http10", "HTTP/1.0")
